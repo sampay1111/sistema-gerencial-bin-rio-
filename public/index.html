@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -12,16 +12,15 @@
 
     <link rel="stylesheet" href="/style.css">
 
+    <!-- Conexões externas -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
-    <link rel="preconnect" href="https://YOUR_PROJECT.supabase.co">
-
+    <link rel="preconnect" href="https://wqwjsorlhksczsjnxluq.supabase.co">
 </head>
 
 <body>
 
     <!-- TELA DE AUTENTICAÇÃO -->
     <section id="authScreen" class="auth-screen">
-
         <div class="auth-card">
 
             <div class="auth-brand" id="authBrand">
@@ -61,9 +60,7 @@
                 <!-- NOME -->
                 <div id="authNameWrap" class="hidden">
 
-                    <label for="authName">
-                        Nome completo
-                    </label>
+                    <label for="authName">Nome completo</label>
 
                     <input
                         id="authName"
@@ -78,7 +75,6 @@
                 <div id="systemSetupFields" class="hidden">
 
                     <div>
-
                         <label for="systemPurpose">
                             Para que você vai usar o sistema?
                         </label>
@@ -102,7 +98,6 @@
                             </option>
 
                         </select>
-
                     </div>
 
                     <div style="margin-top:12px">
@@ -129,9 +124,7 @@
                 <!-- E-MAIL -->
                 <div>
 
-                    <label for="authEmail">
-                        E-mail
-                    </label>
+                    <label for="authEmail">E-mail</label>
 
                     <input
                         id="authEmail"
@@ -146,9 +139,7 @@
                 <!-- SENHA -->
                 <div>
 
-                    <label for="authPassword">
-                        Senha
-                    </label>
+                    <label for="authPassword">Senha</label>
 
                     <input
                         id="authPassword"
@@ -181,9 +172,7 @@
                     id="authSubmit"
                     class="btn btn-primary btn-block"
                     type="submit">
-
                     Entrar no sistema
-
                 </button>
 
             </form>
@@ -198,9 +187,7 @@
             </p>
 
         </div>
-
     </section>
-
 
     <!-- APLICAÇÃO PRINCIPAL -->
     <div id="app" class="hidden">
@@ -216,9 +203,7 @@
                 aria-controls="sidebar"
                 aria-expanded="false"
                 onclick="toggleMenu()">
-
                 ☰
-
             </button>
 
             <div class="brand" id="topBrand">
@@ -231,32 +216,25 @@
                     id="userAvatar"
                     class="avatar"
                     aria-label="Avatar do usuário">
-
                     U
-
                 </div>
 
                 <span
                     id="userNameTop"
                     class="user-name">
-
                     Usuário
-
                 </span>
 
                 <button
                     class="btn btn-small"
                     type="button"
                     onclick="logout()">
-
                     Sair
-
                 </button>
 
             </div>
 
         </header>
-
 
         <!-- FUNDO DO MENU MOBILE -->
         <div
@@ -266,10 +244,8 @@
             aria-hidden="true">
         </div>
 
-
         <!-- ESTRUTURA PRINCIPAL -->
         <div class="layout">
-
 
             <!-- MENU LATERAL -->
             <aside
@@ -281,148 +257,112 @@
                     Principal
                 </div>
 
-
                 <button
                     class="nav-btn active"
                     type="button"
                     data-page="home"
                     onclick="navigate('home')">
-
                     <span class="nav-icon">⌂</span>
                     Início
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="products"
                     onclick="navigate('products')">
-
                     <span class="nav-icon">▦</span>
                     Produtos
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="search"
                     onclick="navigate('search')">
-
                     <span class="nav-icon">⌕</span>
                     Pesquisar produtos
-
                 </button>
-
 
                 <div class="nav-label">
                     Operações
                 </div>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="add"
                     onclick="newProductPage()">
-
                     <span class="nav-icon">＋</span>
                     Cadastrar produto
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="stock"
                     onclick="navigate('stock')">
-
                     <span class="nav-icon">▤</span>
                     Controle de estoque
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="daily"
                     onclick="navigate('daily')">
-
                     <span class="nav-icon">☑</span>
                     Agenda / Entradas e saídas
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="contacts"
                     onclick="navigate('contacts')">
-
                     <span class="nav-icon">☎</span>
                     Contatos / Fornecedores
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="reports"
                     onclick="navigate('reports')">
-
                     <span class="nav-icon">▥</span>
                     Relatórios
-
                 </button>
-
 
                 <div class="nav-label">
                     Sistema
                 </div>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="account"
                     onclick="navigate('account')">
-
                     <span class="nav-icon">♙</span>
                     Minha conta
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="customize"
                     onclick="editSystemSetup()">
-
                     <span class="nav-icon">✎</span>
                     Personalizar sistema
-
                 </button>
-
 
                 <button
                     class="nav-btn"
                     type="button"
                     data-page="backup"
                     onclick="navigate('backup')">
-
                     <span class="nav-icon">⇅</span>
                     Backup de dados
-
                 </button>
-
 
                 <div
                     class="small muted"
@@ -436,25 +376,19 @@
 
             </aside>
 
-
             <!-- CONTEÚDO DAS TELAS -->
             <main
                 id="main"
                 class="main"
                 tabindex="-1"
                 aria-label="Conteúdo principal">
-
             </main>
 
-
         </div>
-
     </div>
-
 
     <!-- MODAIS -->
     <div id="modalRoot"></div>
-
 
     <!-- NOTIFICAÇÕES -->
     <div
@@ -464,7 +398,6 @@
         aria-live="polite"
         aria-atomic="true">
     </div>
-
 
     <!-- BIBLIOTECA SUPABASE -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -480,4 +413,3 @@
 
 </body>
 </html>
-```
