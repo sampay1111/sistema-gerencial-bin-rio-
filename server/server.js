@@ -5,7 +5,6 @@ const express = require("express");
 const path = require("path");
 
 const app = express();
-
 const PORT = process.env.PORT || 3000;
 
 const PUBLIC_DIR = path.join(__dirname, "../public");
@@ -34,9 +33,13 @@ app.use((req, res, next) => {
 
     res.setHeader("X-Content-Type-Options", "nosniff");
 
-    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader(
+        "Referrer-Policy",
+        "strict-origin-when-cross-origin"
+    );
 
-    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    // Removido X-Frame-Options SAMEORIGIN
+    // para permitir o teste de incorporação na itch.io.
 
     next();
 
@@ -46,10 +49,8 @@ app.use((req, res, next) => {
 // ARQUIVOS DO PROJETO
 // ======================================
 
-// Disponibiliza arquivos da pasta SRC
 app.use("/src", express.static(SRC_DIR));
 
-// Disponibiliza HTML, CSS, JS e demais arquivos públicos
 app.use(express.static(PUBLIC_DIR));
 
 // ======================================
@@ -83,7 +84,7 @@ app.get("/", (req, res) => {
 });
 
 // ======================================
-// ROTA PARA PÁGINAS NÃO ENCONTRADAS
+// PÁGINAS NÃO ENCONTRADAS
 // ======================================
 
 app.use((req, res) => {
@@ -127,15 +128,11 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
 
     console.log("--------------------------------");
-
     console.log(" SISTEMA DE GESTÃO");
-
     console.log("--------------------------------");
 
     console.log("Servidor ativo na porta " + PORT);
-
     console.log("Arquivos públicos disponíveis.");
-
     console.log("Supabase disponível em /src/supabase.js");
 
     console.log("--------------------------------");
