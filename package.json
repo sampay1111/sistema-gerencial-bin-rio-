@@ -3,11 +3,10 @@
   "name": "sistema-de-gestao",
   "version": "1.0.0",
   "private": true,
-  "description": "Sistema de gestão online com Supabase",
+  "description": "Sistema de Gestão online com Supabase",
   "main": "server/server.js",
   "scripts": {
-    "start": "node server/server.js",
-    "dev": "node --watch server/server.js"
+    "start": "node server/server.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
