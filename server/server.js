@@ -7,36 +7,24 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json({ limit: "10mb" }));
+app.disable("x-powered-by");
+app.use(express.json({ limit: "12mb" }));
 
-// Arquivos públicos do sistema
+app.use("/src", express.static(path.join(__dirname, "../src")));
 app.use(express.static(path.join(__dirname, "../public")));
 
-// Verificação do servidor
-app.get("/api/health", (req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({
     status: "online",
-    system: "Sistema de Gestão",
-    database: "Supabase configurado separadamente"
+    service: "Sistema de Gestão"
   });
 });
 
-// Página principal
-app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "../public/index.html")
-  );
-});
-
-// Tratamento de erros
-app.use((err, req, res, next) => {
-  console.error(err);
-
-  res.status(500).json({
-    error: "Erro interno do servidor."
-  });
+// Rota para abrir o sistema
+app.use((req, res) => {
+  res.sendFile(path.join(__dirname, "../public/index.html"));
 });
 
 app.listen(PORT, () => {
-  console.log(`Servidor iniciado na porta ${PORT}`);
+  console.log(`Sistema de Gestão rodando na porta ${PORT}`);
 });
