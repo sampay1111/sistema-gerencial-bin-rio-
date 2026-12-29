@@ -132,7 +132,7 @@ app.listen(PORT, () => {
 
     console.log("--------------------------------");
 
-    console.log(`Servidor ativo na porta ${PORT}`);
+    console.log("Servidor ativo na porta " + PORT);
 
     console.log("Arquivos públicos disponíveis.");
 
