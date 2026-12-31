@@ -6,21 +6,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <meta name="theme-color" content="#090b0e">
-    <meta name="description" content="Sistema de Gestão para organizar produtos, estoque, operações, fornecedores e relatórios.">
+    <meta name="description" content="Sistema de Gestão online para organizar produtos, estoque, operações, fornecedores, funcionários e relatórios.">
 
     <title>Sistema de Gestão</title>
 
     <link rel="stylesheet" href="/style.css">
 
-    <!-- Conexões externas -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://wqwjsorlhksczsjnxluq.supabase.co">
+
+    <!-- Bibliotecas QR Code -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 
 <body>
 
     <!-- TELA DE AUTENTICAÇÃO -->
     <section id="authScreen" class="auth-screen">
+
         <div class="auth-card">
 
             <div class="auth-brand" id="authBrand">
@@ -57,10 +61,11 @@
             <!-- FORMULÁRIO -->
             <form id="authForm" class="auth-form">
 
-                <!-- NOME -->
                 <div id="authNameWrap" class="hidden">
 
-                    <label for="authName">Nome completo</label>
+                    <label for="authName">
+                        Nome completo
+                    </label>
 
                     <input
                         id="authName"
@@ -75,6 +80,7 @@
                 <div id="systemSetupFields" class="hidden">
 
                     <div>
+
                         <label for="systemPurpose">
                             Para que você vai usar o sistema?
                         </label>
@@ -98,6 +104,7 @@
                             </option>
 
                         </select>
+
                     </div>
 
                     <div style="margin-top:12px">
@@ -124,7 +131,9 @@
                 <!-- E-MAIL -->
                 <div>
 
-                    <label for="authEmail">E-mail</label>
+                    <label for="authEmail">
+                        E-mail
+                    </label>
 
                     <input
                         id="authEmail"
@@ -139,7 +148,9 @@
                 <!-- SENHA -->
                 <div>
 
-                    <label for="authPassword">Senha</label>
+                    <label for="authPassword">
+                        Senha
+                    </label>
 
                     <input
                         id="authPassword"
@@ -167,12 +178,13 @@
 
                 </div>
 
-                <!-- BOTÃO PRINCIPAL -->
                 <button
                     id="authSubmit"
                     class="btn btn-primary btn-block"
                     type="submit">
+
                     Entrar no sistema
+
                 </button>
 
             </form>
@@ -187,7 +199,9 @@
             </p>
 
         </div>
+
     </section>
+
 
     <!-- APLICAÇÃO PRINCIPAL -->
     <div id="app" class="hidden">
@@ -203,7 +217,9 @@
                 aria-controls="sidebar"
                 aria-expanded="false"
                 onclick="toggleMenu()">
+
                 ☰
+
             </button>
 
             <div class="brand" id="topBrand">
@@ -216,25 +232,32 @@
                     id="userAvatar"
                     class="avatar"
                     aria-label="Avatar do usuário">
+
                     U
+
                 </div>
 
                 <span
                     id="userNameTop"
                     class="user-name">
+
                     Usuário
+
                 </span>
 
                 <button
                     class="btn btn-small"
                     type="button"
                     onclick="logout()">
+
                     Sair
+
                 </button>
 
             </div>
 
         </header>
+
 
         <!-- FUNDO DO MENU MOBILE -->
         <div
@@ -243,6 +266,7 @@
             onclick="toggleMenu(false)"
             aria-hidden="true">
         </div>
+
 
         <!-- ESTRUTURA PRINCIPAL -->
         <div class="layout">
@@ -262,8 +286,10 @@
                     type="button"
                     data-page="home"
                     onclick="navigate('home')">
+
                     <span class="nav-icon">⌂</span>
                     Início
+
                 </button>
 
                 <button
@@ -271,8 +297,10 @@
                     type="button"
                     data-page="products"
                     onclick="navigate('products')">
+
                     <span class="nav-icon">▦</span>
                     Produtos
+
                 </button>
 
                 <button
@@ -280,9 +308,12 @@
                     type="button"
                     data-page="search"
                     onclick="navigate('search')">
+
                     <span class="nav-icon">⌕</span>
                     Pesquisar produtos
+
                 </button>
+
 
                 <div class="nav-label">
                     Operações
@@ -293,8 +324,10 @@
                     type="button"
                     data-page="add"
                     onclick="newProductPage()">
+
                     <span class="nav-icon">＋</span>
                     Cadastrar produto
+
                 </button>
 
                 <button
@@ -302,8 +335,10 @@
                     type="button"
                     data-page="stock"
                     onclick="navigate('stock')">
+
                     <span class="nav-icon">▤</span>
                     Controle de estoque
+
                 </button>
 
                 <button
@@ -311,8 +346,10 @@
                     type="button"
                     data-page="daily"
                     onclick="navigate('daily')">
+
                     <span class="nav-icon">☑</span>
                     Agenda / Entradas e saídas
+
                 </button>
 
                 <button
@@ -320,8 +357,10 @@
                     type="button"
                     data-page="contacts"
                     onclick="navigate('contacts')">
+
                     <span class="nav-icon">☎</span>
                     Contatos / Fornecedores
+
                 </button>
 
                 <button
@@ -329,9 +368,56 @@
                     type="button"
                     data-page="reports"
                     onclick="navigate('reports')">
+
                     <span class="nav-icon">▥</span>
                     Relatórios
+
                 </button>
+
+
+                <!-- ESCÂNER E ETIQUETAS -->
+                <!-- Será ativado na integração com o app.js -->
+                <div class="nav-label">
+                    Identificação de produtos
+                </div>
+
+                <button
+                    id="qrScannerNav"
+                    class="nav-btn hidden"
+                    type="button"
+                    data-page="scanner"
+                    onclick="navigate('scanner')">
+
+                    <span class="nav-icon">▣</span>
+                    Escâner / Impressão de etiqueta
+
+                </button>
+
+
+                <!-- ADMINISTRAÇÃO DA PLATAFORMA -->
+                <!-- Visível somente para o superadministrador -->
+                <div
+                    id="platformAdminSection"
+                    class="hidden">
+
+                    <div class="nav-label">
+                        Administração da plataforma
+                    </div>
+
+                    <button
+                        id="platformAdminNav"
+                        class="nav-btn"
+                        type="button"
+                        data-page="platform"
+                        onclick="navigate('platform')">
+
+                        <span class="nav-icon">♙</span>
+                        Painel do superadministrador
+
+                    </button>
+
+                </div>
+
 
                 <div class="nav-label">
                     Sistema
@@ -342,8 +428,10 @@
                     type="button"
                     data-page="account"
                     onclick="navigate('account')">
+
                     <span class="nav-icon">♙</span>
                     Minha conta
+
                 </button>
 
                 <button
@@ -351,8 +439,10 @@
                     type="button"
                     data-page="customize"
                     onclick="editSystemSetup()">
+
                     <span class="nav-icon">✎</span>
                     Personalizar sistema
+
                 </button>
 
                 <button
@@ -360,9 +450,12 @@
                     type="button"
                     data-page="backup"
                     onclick="navigate('backup')">
+
                     <span class="nav-icon">⇅</span>
                     Backup de dados
+
                 </button>
+
 
                 <div
                     class="small muted"
@@ -370,11 +463,12 @@
 
                     Sistema de Gestão
                     <br>
-                    Acesse seus dados utilizando sua conta.
+                    Plataforma online de gestão empresarial.
 
                 </div>
 
             </aside>
+
 
             <!-- CONTEÚDO DAS TELAS -->
             <main
@@ -382,15 +476,19 @@
                 class="main"
                 tabindex="-1"
                 aria-label="Conteúdo principal">
+
             </main>
 
         </div>
+
     </div>
 
-    <!-- MODAIS -->
+
+    <!-- ÁREA DE MODAIS -->
     <div id="modalRoot"></div>
 
-    <!-- NOTIFICAÇÕES -->
+
+    <!-- ÁREA DE NOTIFICAÇÕES -->
     <div
         id="toast"
         class="toast hidden"
@@ -398,6 +496,7 @@
         aria-live="polite"
         aria-atomic="true">
     </div>
+
 
     <!-- BIBLIOTECA SUPABASE -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
