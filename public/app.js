@@ -20,6 +20,13 @@ let cachedData = {
 
 let savingData = Promise.resolve();
 
+// Contexto multiempresa
+let currentWorkspace = null;
+let workspaceMemberships = [];
+let isPlatformSuperadmin = false;
+let legacyMode = true;
+let legacyPayload = { products: [], movements: [], contacts: [] };
+
 function showToast(message) {
   const toast = $("toast");
   if (!toast) {
@@ -120,18 +127,156 @@ async function loadData() {
     throw new Error("Nenhum usuário autenticado para carregar os dados.");
   }
 
-  const { data, error } = await window.sb
+  // Preserva a cópia antiga sem migrar ou apagar dados.
+  const { data: legacyRow, error: legacyError } = await window.sb
     .from("workspace_data")
     .select("payload")
     .eq("user_id", currentUser.id)
     .maybeSingle();
 
-  if (error) {
-    console.error("Erro ao carregar dados:", error);
-    throw error;
+  if (legacyError) throw legacyError;
+  legacyPayload = normalizeData(legacyRow?.payload);
+
+  const superResult = await window.sb.rpc("is_platform_superadmin");
+  isPlatformSuperadmin = !superResult.error && superResult.data === true;
+
+  const { data: memberships, error: memberError } = await window.sb
+    .from("workspace_members")
+    .select("id, workspace_id, user_id, workspace_role, active, created_at")
+    .eq("user_id", currentUser.id)
+    .eq("active", true);
+
+  if (memberError) throw memberError;
+
+  const memberRows = memberships || [];
+  let workspaces = [];
+
+  if (isPlatformSuperadmin) {
+    const { data, error } = await window.sb
+      .from("workspaces")
+      .select("id, name, status, created_by, created_at")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    workspaces = data || [];
+  } else if (memberRows.length) {
+    const ids = memberRows.map(m => m.workspace_id);
+    const { data, error } = await window.sb
+      .from("workspaces")
+      .select("id, name, status, created_by, created_at")
+      .in("id", ids)
+      .eq("status", "active");
+    if (error) throw error;
+    workspaces = data || [];
   }
 
-  cachedData = normalizeData(data?.payload);
+  workspaceMemberships = workspaces.map(w => {
+    const membership = memberRows.find(m => m.workspace_id === w.id);
+    return {
+      ...w,
+      workspace_role: membership?.workspace_role || (
+        isPlatformSuperadmin ? "superadmin" : "employee"
+      ),
+      membership_id: membership?.id || null
+    };
+  });
+
+  let savedWorkspaceId = null;
+  try {
+    savedWorkspaceId = localStorage.getItem("sistema_gestao_workspace_" + currentUser.id);
+  } catch (_) {}
+
+  currentWorkspace =
+    workspaceMemberships.find(w => w.id === savedWorkspaceId) ||
+    workspaceMemberships[0] ||
+    null;
+
+  legacyMode = !currentWorkspace;
+
+  if (legacyMode) {
+    cachedData = normalizeData(legacyPayload);
+    return cachedData;
+  }
+
+  await loadWorkspaceData();
+  return cachedData;
+}
+
+async function loadWorkspaceData() {
+  if (!currentWorkspace?.id) throw new Error("Nenhuma empresa selecionada.");
+
+  const workspaceId = currentWorkspace.id;
+
+  const [productsResult, movementsResult] = await Promise.all([
+    window.sb.from("workspace_products")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("name", { ascending: true }),
+
+    window.sb.from("workspace_stock_movements")
+      .select("id, workspace_id, product_id, actor_user_id, movement_type, quantity, balance_before, balance_after, notes, created_at, workspace_products(name)")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })
+  ]);
+
+  if (productsResult.error) throw productsResult.error;
+  if (movementsResult.error) throw movementsResult.error;
+
+  const products = (productsResult.data || []).map(row => ({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    qrId: row.qr_id,
+    name: row.name || "",
+    code: row.code || "",
+    description: row.description || "",
+    expected: Number(row.expected_stock || 0),
+    real: Number(row.real_stock || 0),
+    min: Number(row.min_stock || 0),
+    supplier: row.supplier || "",
+    supplierPhone: row.supplier_phone || "",
+    location: row.location || "",
+    notes: row.notes || "",
+    photo: row.photo || "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }));
+
+  const productById = new Map(products.map(p => [p.id, p]));
+
+  const movements = (movementsResult.data || []).map(row => {
+    const created = new Date(row.created_at);
+    const product = productById.get(row.product_id);
+
+    return {
+      id: row.id,
+      productId: row.product_id,
+      productName: product?.name || row.workspace_products?.name || "Produto",
+      qty: Number(row.quantity || 0),
+      direction: row.movement_type === "entrada" ? "+" : "-",
+      requester: row.actor_user_id === currentUser.id
+        ? (currentUser.name || "Você")
+        : "Usuário " + String(row.actor_user_id || "").slice(0, 8),
+      actorUserId: row.actor_user_id,
+      note: row.notes || "",
+      balanceBefore: Number(row.balance_before || 0),
+      balanceAfter: Number(row.balance_after || 0),
+      date: [
+        created.getFullYear(),
+        String(created.getMonth() + 1).padStart(2, "0"),
+        String(created.getDate()).padStart(2, "0")
+      ].join("-"),
+      time: created.toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      }),
+      createdAt: row.created_at
+    };
+  });
+
+  cachedData = {
+    products,
+    movements,
+    contacts: Array.isArray(legacyPayload.contacts) ? legacyPayload.contacts : []
+  };
 
   return cachedData;
 }
@@ -139,46 +284,140 @@ async function loadData() {
 function saveData(data) {
   cachedData = normalizeData(data);
 
-  if (!currentUser?.id) {
-    return Promise.resolve(false);
-  }
+  if (!currentUser?.id) return Promise.resolve(false);
 
   if (!supabaseReady()) {
     showToast("Supabase não está conectado. Os dados não foram salvos.");
-    return Promise.reject(
-      new Error("Supabase não está inicializado.")
-    );
+    return Promise.reject(new Error("Supabase não está inicializado."));
   }
 
-  const userId = currentUser.id;
-  const payload = JSON.parse(JSON.stringify(cachedData));
+  // Em modo multiempresa, esta função grava somente os contatos pessoais.
+  // Produtos e movimentos usam as tabelas compartilhadas da empresa.
+  const payload = legacyMode
+    ? JSON.parse(JSON.stringify(cachedData))
+    : {
+        products: Array.isArray(legacyPayload.products) ? legacyPayload.products : [],
+        movements: Array.isArray(legacyPayload.movements) ? legacyPayload.movements : [],
+        contacts: JSON.parse(JSON.stringify(cachedData.contacts))
+      };
 
-  savingData = savingData
-    .catch(() => false)
-    .then(async () => {
-      const { error } = await window.sb
-        .from("workspace_data")
-        .upsert(
-          {
-            user_id: userId,
-            payload,
-            updated_at: new Date().toISOString()
-          },
-          {
-            onConflict: "user_id"
-          }
-        );
+  savingData = savingData.catch(() => false).then(async () => {
+    const { error } = await window.sb
+      .from("workspace_data")
+      .upsert({
+        user_id: currentUser.id,
+        payload,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
 
-      if (error) {
-        console.error("Erro ao salvar no Supabase:", error);
-        showToast("Erro ao salvar no banco: " + error.message);
-        throw error;
-      }
+    if (error) {
+      console.error("Erro ao salvar no Supabase:", error);
+      showToast("Erro ao salvar no banco: " + error.message);
+      throw error;
+    }
 
-      return true;
-    });
+    legacyPayload = normalizeData(payload);
+    return true;
+  });
 
   return savingData;
+}
+
+function canManageWorkspace() {
+  return legacyMode ||
+    isPlatformSuperadmin ||
+    currentWorkspace?.workspace_role === "admin";
+}
+
+function canMoveWorkspaceStock() {
+  return legacyMode || Boolean(currentWorkspace?.membership_id);
+}
+
+function workspaceSwitcher() {
+  if (legacyMode || workspaceMemberships.length <= 1) return "";
+  return `
+    <label class="small" style="display:flex;align-items:center;gap:7px">
+      <span>Empresa:</span>
+      <select aria-label="Selecionar empresa"
+        onchange="switchWorkspace(this.value)"
+        style="max-width:220px;padding:8px;border:1px solid var(--border);border-radius:8px">
+        ${workspaceMemberships.map(w => `
+          <option value="${esc(w.id)}" ${w.id === currentWorkspace?.id ? "selected" : ""}>
+            ${esc(w.name)}
+          </option>
+        `).join("")}
+      </select>
+    </label>
+  `;
+}
+
+async function switchWorkspace(workspaceId) {
+  const selected = workspaceMemberships.find(w => w.id === workspaceId);
+  if (!selected) return;
+
+  currentWorkspace = selected;
+  legacyMode = false;
+
+  try {
+    localStorage.setItem("sistema_gestao_workspace_" + currentUser.id, selected.id);
+  } catch (_) {}
+
+  try {
+    await loadWorkspaceData();
+    navigate(currentPage);
+    showToast("Empresa alterada para " + selected.name + ".");
+  } catch (err) {
+    console.error(err);
+    showToast("Não foi possível carregar os dados desta empresa: " + err.message);
+  }
+}
+
+async function saveWorkspaceProduct(item, existingProduct) {
+  if (!currentWorkspace?.id) {
+    throw new Error("Selecione uma empresa antes de cadastrar produtos.");
+  }
+  if (!canManageWorkspace()) {
+    throw new Error("Somente o administrador da empresa pode gerenciar produtos.");
+  }
+
+  const row = {
+    workspace_id: currentWorkspace.id,
+    name: item.name,
+    code: item.code || null,
+    description: item.description || null,
+    expected_stock: Number(item.expected || 0),
+    min_stock: Number(item.min || 0),
+    supplier: item.supplier || null,
+    supplier_phone: item.supplierPhone || null,
+    location: item.location || null,
+    notes: item.notes || null,
+    photo: item.photo || null,
+    updated_at: new Date().toISOString()
+  };
+
+  if (existingProduct) {
+    const { data, error } = await window.sb
+      .from("workspace_products")
+      .update(row)
+      .eq("id", existingProduct.id)
+      .eq("workspace_id", currentWorkspace.id)
+      .select("*")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  row.created_by = currentUser.id;
+  row.real_stock = Number(item.real || 0);
+
+  const { data, error } = await window.sb
+    .from("workspace_products")
+    .insert(row)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data;
 }
 
 /* =========================================================
@@ -432,6 +671,11 @@ async function logout() {
   }
 
   currentUser = null;
+  currentWorkspace = null;
+  workspaceMemberships = [];
+  isPlatformSuperadmin = false;
+  legacyMode = true;
+  legacyPayload = emptyData();
   cachedData = emptyData();
 
   $("app").classList.add("hidden");
@@ -569,6 +813,10 @@ function enterApp() {
     currentUser.name.charAt(0).toUpperCase();
 
   applySystemBrand();
+
+  const addNav = document.querySelector('.nav-btn[data-page="add"]');
+  if (addNav) addNav.classList.toggle("hidden", !canManageWorkspace());
+
   navigate("home");
 
   if (!currentUser.purpose) {
@@ -639,6 +887,11 @@ function toggleMenu(force) {
 }
 
 function navigate(page) {
+  if (page === "add" && !canManageWorkspace()) {
+    showToast("Somente o administrador pode cadastrar ou editar produtos.");
+    return;
+  }
+
   currentPage = page;
 
   document.querySelectorAll(".nav-btn").forEach(b => {
@@ -654,7 +907,8 @@ function navigate(page) {
     contacts: renderContacts,
     reports: renderReports,
     account: renderAccount,
-    backup: renderBackup
+    backup: renderBackup,
+    scanner: renderScanner
   };
 
   if (page === "add") {
@@ -674,6 +928,10 @@ function navigate(page) {
 }
 
 function newProductPage() {
+  if (!canManageWorkspace()) {
+    showToast("Somente o administrador pode cadastrar produtos.");
+    return;
+  }
   photoData = "";
   navigate("add");
 }
@@ -684,8 +942,12 @@ function pageHead(title, subtitle, action = "") {
       <div>
         <h1>${title}</h1>
         <p>${subtitle}</p>
+        ${!legacyMode && currentWorkspace ? `<p class="small muted">Empresa: <strong>${esc(currentWorkspace.name)}</strong> · Perfil: ${esc(currentWorkspace.workspace_role === "admin" ? "Administrador" : currentWorkspace.workspace_role === "superadmin" ? "Superadministrador" : "Funcionário")}</p>` : ""}
       </div>
-      ${action}
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        ${workspaceSwitcher()}
+        ${action}
+      </div>
     </div>
   `;
 }
@@ -756,7 +1018,10 @@ function renderHome() {
     ${pageHead(
       systemTitle(),
       homeSubtitle(),
-      `<button class="btn btn-primary" onclick="newProductPage()">＋ Cadastrar produto</button>`
+      `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" onclick="navigate('scanner')">▦ Escâner / etiquetas</button>
+        ${canManageWorkspace() ? `<button class="btn btn-primary" onclick="newProductPage()">＋ Cadastrar produto</button>` : ""}
+      </div>`
     )}
 
     <div class="grid">
@@ -883,7 +1148,10 @@ function renderProducts(filter = "") {
     ${pageHead(
       "Produtos",
       "Catálogo visual: toque em uma foto para ver os detalhes.",
-      `<button class="btn btn-primary" onclick="newProductPage()">＋ Cadastrar produto</button>`
+      `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" onclick="navigate('scanner')">▦ Escâner / etiquetas</button>
+        ${canManageWorkspace() ? `<button class="btn btn-primary" onclick="newProductPage()">＋ Cadastrar produto</button>` : ""}
+      </div>`
     )}
 
     <div class="toolbar">
@@ -1098,7 +1366,9 @@ function renderProductForm(product) {
           <label for="pReal">Quantidade inicial *</label>
           <input id="pReal" type="number" min="0" step="1"
             inputmode="numeric" required
+            ${!legacyMode && product ? "disabled" : ""}
             value="${Number(p.real || 0)}" placeholder="0">
+          ${!legacyMode && product ? `<small class="muted">O saldo compartilhado é alterado pela agenda de entradas e saídas.</small>` : ""}
         </div>
 
         <div class="field">
@@ -1226,16 +1496,16 @@ function renderProductForm(product) {
       updatedAt: new Date().toISOString()
     };
 
-    const idx = data.products.findIndex(x => x.id === item.id);
-
-    if (idx >= 0) {
-      data.products[idx] = item;
-    } else {
-      data.products.unshift(item);
-    }
-
     try {
-      await saveData(data);
+      if (!legacyMode) {
+        await saveWorkspaceProduct(item, product);
+        await loadWorkspaceData();
+      } else {
+        const idx = data.products.findIndex(x => x.id === item.id);
+        if (idx >= 0) data.products[idx] = item;
+        else data.products.unshift(item);
+        await saveData(data);
+      }
 
       photoData = "";
       navigate("products");
@@ -1484,22 +1754,24 @@ function showProduct(id) {
           ${detail("Telefone do fornecedor", p.supplierPhone)}
           ${detail("Localização", p.location)}
           ${detail("Observações", p.notes)}
+          ${detail("Identificador QR", p.qrId || p.id)}
         </div>
 
         <div class="form-actions">
-          <button class="btn btn-primary"
-            onclick="closeModal();editProduct('${esc(p.id)}')">
-            Editar produto
+          <button class="btn" onclick="printProductLabel('${esc(p.id)}')">
+            Imprimir etiqueta QR
           </button>
-
-          <button class="btn btn-danger"
-            onclick="deleteProduct('${esc(p.id)}')">
-            Excluir produto
-          </button>
-
-          <button class="btn" onclick="closeModal()">
-            Fechar
-          </button>
+          ${canManageWorkspace() ? `
+            <button class="btn btn-primary"
+              onclick="closeModal();editProduct('${esc(p.id)}')">
+              Editar produto
+            </button>
+            <button class="btn btn-danger"
+              onclick="deleteProduct('${esc(p.id)}')">
+              Excluir produto
+            </button>
+          ` : ""}
+          <button class="btn" onclick="closeModal()">Fechar</button>
         </div>
 
       </section>
@@ -1512,10 +1784,23 @@ async function deleteProduct(id) {
 
   const data = getData();
 
-  data.products = data.products.filter(p => p.id !== id);
-
   try {
-    await saveData(data);
+    if (!legacyMode) {
+      if (!canManageWorkspace()) {
+        showToast("Somente o administrador pode excluir produtos.");
+        return;
+      }
+      const { error } = await window.sb
+        .from("workspace_products")
+        .delete()
+        .eq("id", id)
+        .eq("workspace_id", currentWorkspace.id);
+      if (error) throw error;
+      await loadWorkspaceData();
+    } else {
+      data.products = data.products.filter(p => p.id !== id);
+      await saveData(data);
+    }
 
     closeModal();
 
@@ -1529,6 +1814,269 @@ async function deleteProduct(id) {
     console.error(err);
     showToast("Não foi possível excluir o produto.");
   }
+}
+
+/* =========================================================
+   ESCÂNER E IMPRESSÃO DE ETIQUETAS QR
+========================================================= */
+
+function loadExternalScript(src, globalName) {
+  if (window[globalName]) return Promise.resolve(window[globalName]);
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[data-external="${src}"]`);
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window[globalName]), { once: true });
+      existing.addEventListener("error", reject, { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.dataset.external = src;
+    script.onload = () => window[globalName]
+      ? resolve(window[globalName])
+      : reject(new Error("Biblioteca não carregou corretamente."));
+    script.onerror = () => reject(new Error("Não foi possível carregar a biblioteca do escâner."));
+    document.head.appendChild(script);
+  });
+}
+
+async function renderScanner() {
+  $("main").innerHTML = `
+    ${pageHead(
+      "Escâner / Impressão de etiqueta",
+      "Leia o QR Code do produto para registrar uma entrada ou saída."
+    )}
+    <div class="card" style="max-width:720px;margin:0 auto">
+      <div id="qrReader" style="width:100%;min-height:280px"></div>
+      <p class="small muted">
+        Permita o acesso à câmera. O escaneamento funciona pelo endereço HTTPS do sistema.
+      </p>
+      <div class="form-actions">
+        <button class="btn" onclick="stopQrScanner();navigate('products')">Voltar aos produtos</button>
+        <button class="btn btn-primary" onclick="renderScanner()">Reiniciar câmera</button>
+      </div>
+      <div id="qrScannerStatus" class="small muted" aria-live="polite">Preparando câmera...</div>
+    </div>
+  `;
+
+  try {
+    await loadExternalScript(
+      "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js",
+      "Html5Qrcode"
+    );
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Este navegador não disponibiliza acesso à câmera. Abra o sistema por HTTPS.");
+    }
+
+    await stopQrScanner();
+
+    const scanner = new Html5Qrcode("qrReader");
+    window.activeWorkspaceQrScanner = scanner;
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 230, height: 230 } },
+      async decodedText => {
+        await stopQrScanner();
+        await handleScannedQr(decodedText);
+      },
+      () => {}
+    );
+
+    const status = $("qrScannerStatus");
+    if (status) status.textContent = "Câmera ativa. Aponte para a etiqueta do produto.";
+  } catch (err) {
+    console.error("Erro ao iniciar escâner:", err);
+    const status = $("qrScannerStatus");
+    if (status) status.textContent = err.message || "Não foi possível iniciar a câmera.";
+    showToast(err.message || "Não foi possível iniciar a câmera.");
+  }
+}
+
+async function stopQrScanner() {
+  const scanner = window.activeWorkspaceQrScanner;
+  if (!scanner) return;
+
+  try {
+    const state = scanner.getState?.();
+    if (state === 2 || state === 3) {
+      await scanner.stop();
+    }
+    await scanner.clear();
+  } catch (err) {
+    console.warn("Não foi possível encerrar a câmera:", err);
+  }
+
+  window.activeWorkspaceQrScanner = null;
+}
+
+async function printProductLabel(productId) {
+  const product = getData().products.find(p => p.id === productId);
+  if (!product) {
+    showToast("Produto não encontrado.");
+    return;
+  }
+
+  try {
+    await loadExternalScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.3/qrcode.min.js",
+      "QRCode"
+    );
+
+    const qrValue = product.qrId || product.id;
+    const qrData = await QRCode.toDataURL(String(qrValue), {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 240
+    });
+
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      showToast("Permita janelas pop-up para imprimir a etiqueta.");
+      return;
+    }
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiqueta ${esc(product.name)}</title>
+<style>
+  @page { size: 50mm 30mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 50mm; height: 30mm; font-family: Arial, sans-serif; }
+  .label { width: 50mm; height: 30mm; padding: 2mm; display: flex; align-items: center; gap: 2mm; overflow: hidden; }
+  img { width: 24mm; height: 24mm; object-fit: contain; }
+  .info { min-width: 0; flex: 1; }
+  .name { font-size: 9pt; line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; max-height: 13mm; overflow: hidden; }
+  .code { font-size: 7pt; margin-top: 2mm; color: #333; overflow-wrap: anywhere; }
+  @media screen { body { margin: 12px; } }
+</style>
+</head>
+<body>
+  <div class="label">
+    <img src="${qrData}" alt="QR Code">
+    <div class="info">
+      <div class="name">${esc(product.name)}</div>
+      <div class="code">${esc(product.code || "")}</div>
+    </div>
+  </div>
+  <script>window.onload = () => { window.print(); };</script>
+</body>
+</html>`);
+    printWindow.document.close();
+  } catch (err) {
+    console.error(err);
+    showToast("Não foi possível gerar a etiqueta: " + err.message);
+  }
+}
+
+async function handleScannedQr(qrValue) {
+  const product = getData().products.find(p =>
+    String(p.qrId || p.id) === String(qrValue).trim()
+  );
+
+  if (!product) {
+    showToast("Este QR Code não pertence a um produto desta empresa.");
+    return;
+  }
+
+  if (!canMoveWorkspaceStock()) {
+    showToast("Você precisa ter vínculo ativo com esta empresa para movimentar o estoque.");
+    return;
+  }
+
+  $("modalRoot").innerHTML = `
+    <div class="modal-backdrop" role="presentation">
+      <section class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <h2 style="margin:0">Produto identificado</h2>
+          <button class="btn" onclick="closeModal()">✕</button>
+        </div>
+        <h3>${esc(product.name)}</h3>
+        <p class="muted">Saldo atual: <strong>${Number(product.real || 0)}</strong></p>
+        <form id="qrMovementForm">
+          <div class="field">
+            <label for="qrMovementType">O que deseja fazer?</label>
+            <select id="qrMovementType">
+              <option value="saida">Tirar do sistema (saída)</option>
+              <option value="entrada">Colocar no sistema (entrada)</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <label for="qrMovementQty">Quantidade</label>
+            <input id="qrMovementQty" type="number" min="1" step="1" value="1" required>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <label for="qrMovementNote">Observação (opcional)</label>
+            <input id="qrMovementNote" maxlength="180" placeholder="Ex.: retirada para setor">
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Confirmar movimentação</button>
+            <button class="btn" type="button" onclick="closeModal();navigate('scanner')">Cancelar</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+
+  $("qrMovementForm").addEventListener("submit", async e => {
+    e.preventDefault();
+
+    const type = $("qrMovementType").value;
+    const qty = Number($("qrMovementQty").value);
+    const note = $("qrMovementNote").value.trim();
+
+    if (!Number.isInteger(qty) || qty <= 0) {
+      showToast("Informe uma quantidade inteira maior que zero.");
+      return;
+    }
+
+    try {
+      if (!legacyMode) {
+        const { error } = await window.sb.rpc("register_stock_movement", {
+          p_product_id: product.id,
+          p_movement_type: type,
+          p_quantity: qty,
+          p_notes: note || null
+        });
+        if (error) throw error;
+        await loadWorkspaceData();
+      } else {
+        const item = getData().products.find(p => p.id === product.id);
+        const next = Number(item.real || 0) + (type === "entrada" ? qty : -qty);
+        if (next < 0) throw new Error("Estoque insuficiente.");
+        item.real = next;
+        item.expected = Math.max(0, Number(item.expected || 0) + (type === "entrada" ? qty : -qty));
+        getData().movements.unshift({
+          id: uid(),
+          date: todayKey(),
+          time: new Date().toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"}),
+          productId: item.id,
+          productName: item.name,
+          qty,
+          direction: type === "entrada" ? "+" : "-",
+          requester: currentUser.name,
+          note,
+          balanceAfter: next,
+          createdAt: new Date().toISOString()
+        });
+        await saveData(getData());
+      }
+
+      closeModal();
+      showToast(type === "entrada" ? "Entrada registrada!" : "Saída registrada!");
+      navigate("daily");
+    } catch (err) {
+      console.error(err);
+      showToast("Não foi possível registrar: " + err.message);
+    }
+  });
 }
 
 /* =========================================================
@@ -1635,10 +2183,12 @@ function renderStock() {
                         </td>
 
                         <td>
-                          <button class="btn btn-small"
-                            onclick="quickCount('${esc(p.id)}')">
-                            Atualizar contagem
-                          </button>
+                          ${canManageWorkspace() ? `
+                            <button class="btn btn-small"
+                              onclick="quickCount('${esc(p.id)}')">
+                              Atualizar contagem
+                            </button>
+                          ` : `<span class="small muted">Somente leitura</span>`}
                         </td>
                       </tr>
                     `;
@@ -1681,11 +2231,28 @@ async function quickCount(id) {
   const data = getData();
   const item = data.products.find(x => x.id === id);
 
-  item.real = Number(value);
-  item.updatedAt = new Date().toISOString();
+  if (!legacyMode && !canManageWorkspace()) {
+    showToast("Somente o administrador pode ajustar a contagem física.");
+    return;
+  }
 
   try {
-    await saveData(data);
+    if (!legacyMode) {
+      const { error } = await window.sb
+        .from("workspace_products")
+        .update({
+          real_stock: Number(value),
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", id)
+        .eq("workspace_id", currentWorkspace.id);
+      if (error) throw error;
+      await loadWorkspaceData();
+    } else {
+      item.real = Number(value);
+      item.updatedAt = new Date().toISOString();
+      await saveData(data);
+    }
     renderStock();
     showToast("Contagem atualizada.");
   } catch (err) {
@@ -1906,9 +2473,11 @@ function renderDaily() {
             <div class="sheet-actions">
               <button class="btn" onclick="addDailyRow()">＋ Nova linha</button>
               <button class="btn" onclick="clearDailyRows()">Limpar linhas</button>
-              <button class="btn btn-primary" onclick="confirmDailyIssue()">
-                ✓ Enviar e atualizar estoque
-              </button>
+              ${canMoveWorkspaceStock() ? `
+                <button class="btn btn-primary" onclick="confirmDailyIssue()">
+                  ✓ Enviar e atualizar estoque
+                </button>
+              ` : `<span class="small muted">A movimentação exige vínculo ativo de funcionário nesta empresa.</span>`}
             </div>
           `
           : `
@@ -2104,6 +2673,51 @@ async function confirmDailyIssue() {
     `+ Entradas/devoluções: ${ins} unidade(s)\n` +
     `O estoque será atualizado imediatamente.`
   )) {
+    return;
+  }
+
+  if (!legacyMode) {
+    if (!canMoveWorkspaceStock()) {
+      showToast("É necessário ter vínculo ativo com esta empresa para movimentar o estoque.");
+      return;
+    }
+
+    let completed = 0;
+    try {
+      for (const r of resolved) {
+        const noteParts = [];
+        if (r.requester) noteParts.push("Solicitante: " + r.requester);
+        if (r.note) noteParts.push(r.note);
+
+        const { error } = await window.sb.rpc("register_stock_movement", {
+          p_product_id: r.product.id,
+          p_movement_type: r.direction === "+" ? "entrada" : "saida",
+          p_quantity: r.qty,
+          p_notes: noteParts.join(" | ") || null
+        });
+
+        if (error) throw error;
+        completed++;
+      }
+
+      await loadWorkspaceData();
+      renderDaily();
+      showToast("Movimentações confirmadas: " + completed + " lançamento(s).");
+    } catch (err) {
+      console.error("Falha nas movimentações compartilhadas:", err);
+      try {
+        await loadWorkspaceData();
+        renderDaily();
+      } catch (refreshError) {
+        console.error(refreshError);
+      }
+
+      showToast(
+        completed
+          ? completed + " lançamento(s) foram salvos. O próximo falhou: " + err.message
+          : "Não foi possível registrar a movimentação: " + err.message
+      );
+    }
     return;
   }
 
@@ -2517,16 +3131,24 @@ function renderAccount() {
       </div>
     </form>
 
-    <div class="card" style="margin-top:18px">
-      <h2>Conta online</h2>
-      <p class="muted">
-        Seus dados são sincronizados pelo banco de dados.
-      </p>
-
-      <button class="btn btn-danger" onclick="deleteMyAccount()">
-        Excluir minha conta e meus dados
-      </button>
-    </div>
+    ${legacyMode ? `
+      <div class="card" style="margin-top:18px">
+        <h2>Conta online</h2>
+        <p class="muted">
+          Seus dados pessoais antigos são sincronizados pelo banco de dados.
+        </p>
+        <button class="btn btn-danger" onclick="deleteMyAccount()">
+          Excluir meus dados pessoais antigos
+        </button>
+      </div>
+    ` : `
+      <div class="card" style="margin-top:18px">
+        <h2>Conta da empresa</h2>
+        <p class="muted">
+          Seu acesso à empresa é gerenciado pelos administradores. Para sair desta empresa, solicite ao administrador a alteração do seu vínculo.
+        </p>
+      </div>
+    `}
   `;
 
   $("accountForm").addEventListener("submit", async e => {
@@ -2875,6 +3497,11 @@ function exportBackup() {
 }
 
 function importBackup() {
+  if (!legacyMode) {
+    showToast("A importação direta de produtos para empresas será liberada em uma etapa própria. Seus dados atuais não foram alterados.");
+    return;
+  }
+
   const file = $("importFile").files[0];
 
   if (!file) {
