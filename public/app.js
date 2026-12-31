@@ -1927,12 +1927,24 @@ async function printProductLabel(productId) {
       "QRCode"
     );
 
-    const qrValue = product.qrId || product.id;
-    const qrData = await QRCode.toDataURL(String(qrValue), {
-      errorCorrectionLevel: "M",
-      margin: 1,
-      width: 240
-    });
+    const qrValue = String(product.qrId || product.id);
+
+const qrData = await new Promise((resolve, reject) => {
+  const canvas = document.createElement("canvas");
+
+  QRCode.toCanvas(canvas, qrValue, {
+    errorCorrectionLevel: "M",
+    margin: 1,
+    width: 240
+  }, error => {
+    if (error) {
+      reject(error);
+      return;
+    }
+
+    resolve(canvas.toDataURL("image/png"));
+  });
+});
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
