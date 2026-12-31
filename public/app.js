@@ -1922,30 +1922,32 @@ async function printProductLabel(productId) {
   }
 
   try {
-    await loadExternalScript(
-      "https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.3/qrcode.min.js",
-      "QRCode"
-    );
+    
+await loadExternalScript(
+  "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+  "QRCode"
+);
 
-    const qrValue = String(product.qrId || product.id);
+const qrValue = String(product.qrId || product.id);
 
-const qrData = await new Promise((resolve, reject) => {
-  const canvas = document.createElement("canvas");
+const qrContainer = document.createElement("div");
 
-  QRCode.toCanvas(canvas, qrValue, {
-    errorCorrectionLevel: "M",
-    margin: 1,
-    width: 240
-  }, error => {
-    if (error) {
-      reject(error);
-      return;
-    }
-
-    resolve(canvas.toDataURL("image/png"));
-  });
+new QRCode(qrContainer, {
+  text: qrValue,
+  width: 240,
+  height: 240,
+  colorDark: "#000000",
+  colorLight: "#ffffff",
+  correctLevel: QRCode.CorrectLevel.M
 });
 
+const qrCanvas = qrContainer.querySelector("canvas");
+
+if (!qrCanvas) {
+  throw new Error("Não foi possível criar a imagem do QR Code.");
+}
+
+const qrData = qrCanvas.toDataURL("image/png");
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
       showToast("Permita janelas pop-up para imprimir a etiqueta.");
