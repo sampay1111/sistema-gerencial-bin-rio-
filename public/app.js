@@ -27,6 +27,27 @@ let isPlatformSuperadmin = false;
 let legacyMode = true;
 let legacyPayload = { products: [], movements: [], contacts: [] };
 
+async function stopQrScanner() {
+  const scanner = window.activeWorkspaceQrScanner;
+
+  if (!scanner) return;
+
+  try {
+    await scanner.stop();
+  } catch (err) {
+    console.warn("Câmera já estava parada:", err);
+  }
+
+  try {
+    scanner.clear();
+  } catch (err) {
+    console.warn("Não foi possível limpar o leitor:", err);
+  }
+
+  window.activeWorkspaceQrScanner = null;
+}
+
+
 function showToast(message) {
   const toast = $("toast");
   if (!toast) {
