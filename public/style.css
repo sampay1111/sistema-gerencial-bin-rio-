@@ -1513,3 +1513,253 @@ footer {
   }
 }
 
+/* =========================================
+   ESCÂNER PROFISSIONAL - TELA AMPLA
+========================================= */
+
+.scanner-fullscreen {
+  width: 100%;
+  min-height: calc(100vh - 40px);
+  min-height: calc(100dvh - 40px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  background: #f5f7fb;
+  border-radius: 20px;
+  gap: 20px;
+}
+
+/* CABEÇALHO */
+
+.scanner-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.scanner-header h2 {
+  margin: 0 0 5px;
+  color: #172337;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.scanner-header p {
+  margin: 0;
+  color: #718096;
+  font-size: 13px;
+}
+
+.scanner-back {
+  flex-shrink: 0;
+  border: 1px solid #e5eaf1;
+  background: #fff;
+  color: #2563eb;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.scanner-back:hover {
+  background: #eff6ff;
+  transform: translateY(-2px);
+}
+
+/* ÁREA DA CÂMERA */
+
+.scanner-camera-area {
+  flex: 1;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+/* LEITOR QR */
+
+#qrReader {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 350px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 20px;
+  background: #101827;
+  box-shadow: 0 15px 40px rgba(15, 23, 42, .14);
+}
+
+/* VÍDEO DA CÂMERA */
+
+#qrReader video {
+  width: 100% !important;
+  max-width: 100% !important;
+  border-radius: 16px !important;
+  object-fit: cover !important;
+}
+
+#qrReader__scan_region {
+  min-height: 260px;
+  overflow: hidden;
+  border-radius: 15px;
+}
+
+#qrReader__scan_region img {
+  max-width: 100%;
+}
+
+/* CONTROLES INTERNOS */
+
+#qrReader__dashboard {
+  padding: 14px;
+  color: #fff;
+  text-align: center;
+}
+
+#qrReader__dashboard button,
+#qrReader button {
+  background: #2563eb !important;
+  color: #fff !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  padding: 11px 16px !important;
+  font-size: 13px !important;
+  font-weight: 750 !important;
+  cursor: pointer;
+}
+
+#qrReader select {
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid #dbe3ef;
+}
+
+/* INSTRUÇÃO */
+
+.scanner-instruction {
+  width: 100%;
+  text-align: center;
+  padding: 16px 10px;
+  color: #52647d;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* RODAPÉ */
+
+.scanner-footer {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+#qrScannerStatus {
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 750;
+  padding: 12px 15px;
+  border-radius: 11px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+}
+
+.scanner-footer .btn {
+  min-height: 45px;
+  padding: 12px 20px;
+  border-radius: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* CELULAR */
+
+@media (max-width: 700px) {
+  .scanner-fullscreen {
+    min-height: calc(100dvh - 20px);
+    padding: 12px;
+    gap: 15px;
+    border-radius: 14px;
+  }
+
+  .scanner-header {
+    gap: 10px;
+  }
+
+  .scanner-header h2 {
+    font-size: 18px;
+  }
+
+  .scanner-header p {
+    font-size: 12px;
+  }
+
+  .scanner-back {
+    padding: 11px 13px;
+    font-size: 12px;
+  }
+
+  .scanner-camera-area {
+    width: 100%;
+  }
+
+  #qrReader {
+    min-height: 280px;
+    border-radius: 15px;
+  }
+
+  #qrReader__scan_region {
+    min-height: 210px;
+  }
+
+  .scanner-instruction {
+    font-size: 12px;
+    padding: 12px 5px;
+  }
+
+  .scanner-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #qrScannerStatus {
+    text-align: center;
+  }
+
+  .scanner-footer .btn {
+    width: 100%;
+  }
+}
+
+/* TELAS MUITO PEQUENAS */
+
+@media (max-width: 380px) {
+  .scanner-fullscreen {
+    padding: 8px;
+  }
+
+  .scanner-header h2 {
+    font-size: 16px;
+  }
+
+  .scanner-back {
+    padding: 9px 10px;
+  }
+
+  #qrReader {
+    min-height: 240px;
+  }
+}
+
