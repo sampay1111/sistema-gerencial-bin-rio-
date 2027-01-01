@@ -1843,23 +1843,47 @@ function loadExternalScript(src, globalName) {
   });
 }
 
+
+
+    
+
+    
 async function renderScanner() {
   $("main").innerHTML = `
-    ${pageHead(
-      "Escâner / Impressão de etiqueta",
-      "Leia o QR Code do produto para registrar uma entrada ou saída."
-    )}
-    <div class="card" style="max-width:720px;margin:0 auto">
-      <div id="qrReader" style="width:100%;min-height:280px"></div>
-      <p class="small muted">
-        Permita o acesso à câmera. O escaneamento funciona pelo endereço HTTPS do sistema.
-      </p>
-      <div class="form-actions">
-        <button class="btn" onclick="stopQrScanner();navigate('products')">Voltar aos produtos</button>
-        <button class="btn btn-primary" onclick="renderScanner()">Reiniciar câmera</button>
+    <section class="scanner-fullscreen">
+
+      <header class="scanner-header">
+        <button class="scanner-back"
+          onclick="stopQrScanner();navigate('products')">
+          ← Voltar
+        </button>
+
+        <div>
+          <h2>Escâner de produtos</h2>
+          <p>Centralize o QR Code dentro da câmera</p>
+        </div>
+      </header>
+
+      <div class="scanner-camera-area">
+        <div id="qrReader"></div>
+
+        <div class="scanner-instruction">
+          Aponte a câmera para a etiqueta do produto
+        </div>
       </div>
-      <div id="qrScannerStatus" class="small muted" aria-live="polite">Preparando câmera...</div>
-    </div>
+
+      <div class="scanner-footer">
+        <div id="qrScannerStatus" aria-live="polite">
+          Preparando câmera...
+        </div>
+
+        <button class="btn btn-primary"
+          onclick="renderScanner()">
+          ↻ Reiniciar câmera
+        </button>
+      </div>
+
+    </section>
   `;
 
   try {
@@ -1869,7 +1893,9 @@ async function renderScanner() {
     );
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Este navegador não disponibiliza acesso à câmera. Abra o sistema por HTTPS.");
+      throw new Error(
+        "Não foi possível acessar a câmera neste navegador."
+      );
     }
 
     await stopQrScanner();
@@ -1888,31 +1914,28 @@ async function renderScanner() {
     );
 
     const status = $("qrScannerStatus");
-    if (status) status.textContent = "Câmera ativa. Aponte para a etiqueta do produto.";
+
+    if (status) {
+      status.textContent =
+        "Câmera ativa. Aponte para a etiqueta do produto.";
+    }
+
   } catch (err) {
     console.error("Erro ao iniciar escâner:", err);
+
     const status = $("qrScannerStatus");
-    if (status) status.textContent = err.message || "Não foi possível iniciar a câmera.";
-    showToast(err.message || "Não foi possível iniciar a câmera.");
-  }
-}
 
-async function stopQrScanner() {
-  const scanner = window.activeWorkspaceQrScanner;
-  if (!scanner) return;
-
-  try {
-    const state = scanner.getState?.();
-    if (state === 2 || state === 3) {
-      await scanner.stop();
+    if (status) {
+      status.textContent =
+        err.message || "Não foi possível iniciar a câmera.";
     }
-    await scanner.clear();
-  } catch (err) {
-    console.warn("Não foi possível encerrar a câmera:", err);
-  }
 
-  window.activeWorkspaceQrScanner = null;
+    showToast(
+      err.message || "Não foi possível iniciar a câmera."
+    );
+  }
 }
+
 
 async function printProductLabel(productId) {
   const product = getData().products.find(p => p.id === productId);
